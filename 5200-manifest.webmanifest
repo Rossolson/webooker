@@ -8,14 +8,14 @@
   "theme_color": "#cc6655",
   "icons": [
     {
-      "src": "https://rossolson.github.io/webooker/5200-icon-180.png",
-      "sizes": "180x180",
+      "src": "https://rossolson.github.io/webooker/5200-icon-182.png",
+      "sizes": "182x182",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "https://rossolson.github.io/webooker/5200-icon-192.png",
-      "sizes": "192x192",
+      "src": "https://rossolson.github.io/webooker/5200-icon-190.png",
+      "sizes": "190x190",
       "type": "image/png",
       "purpose": "any maskable"
     },
