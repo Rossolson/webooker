@@ -1,0 +1,23 @@
+{
+  "name": "Metamorphosis by Kafka, Franz",
+  "short_name": "Metamorphosis",
+  "start_url": "./5200.htm",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#cc6655",
+  "icons": [
+    {
+      "src": "./5200-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./5200-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
