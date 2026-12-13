@@ -76,6 +76,12 @@
         margin-left: auto;
         margin-right: auto;
         }</style><title>The Holy War made by Shaddai upon Diabolus, by John Bunyan</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#155eef">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Webooker">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
 <style>p {
     margin-top: 0.75em;
     margin-bottom: 0.75em
@@ -240,6 +246,15 @@ a[href] {
 <meta property="og:type" content="Text">
 <meta property="og:url" content="https://www.gutenberg.org/cache/epub/395/pg395-images.html">
 <meta property="og:image" content="https://www.gutenberg.org/cache/epub/395/pg395.cover.medium.jpg">
+<script>
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(error => {
+            console.error('Service worker registration failed:', error);
+        });
+    });
+}
+</script>
 </head>
 <body><header class="pg-boilerplate pgheader" id="pg-header" lang="en"><h2 id="pg-header-heading" title="">The Project Gutenberg eBook of <span lang="en" id="pg-title-no-subtitle">The Holy War, Made by King Shaddai Upon Diabolus, for the Regaining of the Metropolis of the World; Or, The Losing and Taking Again of the Town of Mansoul</span></h2>
     
