@@ -75,7 +75,15 @@
         margin-left: auto;
         margin-right: auto;
         }</style><title>Metamorphosis | Project Gutenberg</title>
-<link href="images/cover.jpg" rel="icon" type="image/x-cover" id="id-3756375013924007370">
+        
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#cc6655">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Metamorphosis">
+<link rel="manifest" href="./5200-manifest.webmanifest">
+<link rel="apple-touch-icon" href="./5200-icon-180.png">
+
+<link href="images/5200-cover.jpg" rel="icon" type="image/x-cover" id="id-3756375013924007370">
 
 <style>body {
     text-align: justify
@@ -165,6 +173,16 @@ a[href] {
 <meta property="og:type" content="Text">
 <meta property="og:url" content="https://www.gutenberg.org/cache/epub/5200/pg5200-images.html">
 <meta property="og:image" content="https://www.gutenberg.org/cache/epub/5200/pg5200.cover.medium.jpg">
+    
+<script>
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(error => {
+            console.error('Service worker registration failed:', error);
+        });
+    });
+}
+</script>
 </head>
 
 <body><header class="pg-boilerplate pgheader" id="pg-header" lang="en"><h2 id="pg-header-heading" title="">The Project Gutenberg eBook of <span lang="en" id="pg-title-no-subtitle">Metamorphosis</span></h2>
