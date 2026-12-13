@@ -1,26 +1,26 @@
 {
   "name": "Metamorphosis by Kafka, Franz",
   "short_name": "Metamorphosis",
-  "start_url": "./5200.htm",
-  "scope": "./",
+  "start_url": "https://rossolson.github.io/webooker/5200.htm",
+  "scope": "https://rossolson.github.io/webooker/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#cc6655",
   "icons": [
     {
-      "src": "./5200-icon-180.png",
+      "src": "https://rossolson.github.io/webooker/5200-icon-180.png",
       "sizes": "180x180",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./5200-icon-192.png",
+      "src": "https://rossolson.github.io/webooker/5200-icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./5200-icon-512.png",
+      "src": "https://rossolson.github.io/webooker/5200-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
