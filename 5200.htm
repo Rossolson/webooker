@@ -2545,8 +2545,8 @@ subscribe to our email newsletter to hear about new eBooks.
 
   // ---- Split the book into pages --------------------------------------
   // "Blocks" are the innermost text elements; a page is a run of blocks.
-  const blocks = [...document.body.querySelectorAll(BLOCKS)].filter(el =>
-    !el.querySelector(BLOCKS) && (el.textContent.trim() || /^(IMG|HR)$/.test(el.tagName)));
+const blocks = [...document.body.querySelectorAll(BLOCKS)].filter(el =>
+  !el.querySelector(BLOCKS));
 
   const pages = [[]];
   let size = 0;
