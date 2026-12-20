@@ -1,5 +1,5 @@
 /* Book reader: pagination, contents panel, font controls, shareable position.
-   Load with: <script src="book-reader.js" defer></script> */
+   Load with: <script src="webooker.js" defer></script> */
 (() => {
   // ---- Settings -------------------------------------------------------
   const BLOCKS    = 'p,h1,h2,h3,h4,h5,h6,pre,blockquote,li,table,hr,div,img';
