@@ -3,7 +3,7 @@
 (() => {
   // ---- Settings -------------------------------------------------------
   const BLOCKS    = 'p,h1,h2,h3,h4,h5,h6,pre,blockquote,li,table,hr,div,img';
-  const PAGE_SIZE = 1000;                       // approx. characters per page
+  const PAGE_SIZE = 2000;                       // approx. characters per page
   const FONTS     = ['Georgia, "Times New Roman", serif', 'system-ui, sans-serif'];
   const MIN_PX = 12, MAX_PX = 40;
 
@@ -66,7 +66,9 @@
     #reader-bar button { flex: 1 1 0; padding: 10px 0; }      /* wider buttons */
     #reader-bar button[data-action=next] { flex: 2 1 0; }     /* widest: next page */
     #reader-bar button[data-action=prev], #reader-bar button[data-action=next] {
-                  font-size: 30px; line-height: 1; padding: 6px 0; }
+                  display: flex; align-items: center; justify-content: center;
+                  font-size: 30px; padding: 4px 0; }
+    #reader-bar .arrow { display: block; line-height: 1; }
 
     #reader-toc { position: fixed; top: 0; bottom: 52px; left: 0; width: min(90vw, 380px);
                   display: flex; flex-direction: column;          /* links on top, tools at bottom */
@@ -90,8 +92,8 @@
   bar.innerHTML = `
     <button data-action="toc" aria-label="Open contents" aria-expanded="false"
             aria-controls="reader-toc">☰</button>
-    <button data-action="prev" aria-label="Previous page">⟵</button>
-    <button data-action="next" aria-label="Next page">⟶</button>`;
+    <button data-action="prev" aria-label="Previous page"><span class="arrow">←</span></button>
+    <button data-action="next" aria-label="Next page"><span class="arrow">→</span></button>`;
   const tocBtn = bar.querySelector('[data-action=toc]');
 
   const toc = document.createElement('div');
@@ -121,6 +123,23 @@
     links.append(link);
   });
   document.body.append(toc, bar);
+
+  // Arrow glyphs sit at different heights in different fonts, so measure the
+  // arrow as drawn and nudge it until its ink is exactly centred in the button.
+  const centerArrows = () => {
+    const ctx = document.createElement('canvas').getContext('2d');
+    bar.querySelectorAll('.arrow').forEach(el => {
+      const cs = getComputedStyle(el);
+      ctx.font = `${cs.fontSize} ${cs.fontFamily}`;
+      const m = ctx.measureText(el.textContent);
+      if (m.fontBoundingBoxAscent == null || m.actualBoundingBoxAscent == null) return;
+      const box = el.getBoundingClientRect().height;               // one line, line-height 1
+      const baseline = (box - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2
+                       + m.fontBoundingBoxAscent;
+      const inkMid = baseline - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+      el.style.transform = `translateY(${(box / 2 - inkMid).toFixed(2)}px)`;
+    });
+  };
 
   // ---- Navigation ------------------------------------------------------
   let current = 0;
@@ -234,6 +253,8 @@
   });
 
   // ---- Start -----------------------------------------------------------
+  centerArrows();
+  document.fonts?.ready.then(centerArrows);
   showPage(0);
   applyPrefs();
   route();
