@@ -25,7 +25,7 @@
   });
 
   // ---- Preferences (remembered between visits) ------------------------
-  const prefs = { size: 18, font: 0 };
+  const prefs = { size: 18, font: 0, theme: null };   // theme: null = follow the system
   try { Object.assign(prefs, JSON.parse(localStorage.getItem('reader-prefs'))); } catch {}
   const savePrefs = () => {
     try { localStorage.setItem('reader-prefs', JSON.stringify(prefs)); } catch {}
@@ -38,12 +38,20 @@
   }
   document.head.insertAdjacentHTML('beforeend', `<style>
     :root { --bg:#fff; --fg:#1a1a1a; --link:#0645ad; --line:#ddd; color-scheme: light dark; }
+    :root[data-theme=light] { color-scheme: light; }
     @media (prefers-color-scheme: dark) {
-      :root { --bg:#121212; --fg:#ddd; --link:#8ab4f8; --line:#333; }
+      :root:not([data-theme=light]) { --bg:#121212; --fg:#ddd; --link:#8ab4f8; --line:#333; }
     }
+    :root[data-theme=dark] { --bg:#121212; --fg:#ddd; --link:#8ab4f8; --line:#333; color-scheme: dark; }
     html { background: var(--bg); }
     body { background: var(--bg) !important; font-size: var(--size) !important; line-height: 1.6;
-           max-width: 42em; margin: 0 auto !important; padding: 12px 14px 70px !important; }
+           font-family: var(--font) !important;
+           max-width: 78ch !important;                  /* three alphabets (3 x 26) per line */
+           margin: 0 auto !important; padding: 12px 14px 70px !important; }
+    @media (min-width: 5in) {                           /* healthy side margins on wider screens */
+      body { padding-left: clamp(24px, 6vw, 64px) !important;
+             padding-right: clamp(24px, 6vw, 64px) !important; }
+    }
     .rd[hidden] { display: none !important; }
     .rd, .rd * { color: var(--fg) !important; }
     .rd a, .rd a * { color: var(--link) !important; }
@@ -57,6 +65,8 @@
                   background: #555; color: #fff; }
     #reader-bar button { flex: 1 1 0; padding: 10px 0; }      /* wider buttons */
     #reader-bar button[data-action=next] { flex: 2 1 0; }     /* widest: next page */
+    #reader-bar button[data-action=prev], #reader-bar button[data-action=next] {
+                  font-size: 30px; line-height: 1; padding: 6px 0; }
 
     #reader-toc { position: fixed; top: 0; bottom: 52px; left: 0; width: min(90vw, 380px);
                   display: flex; flex-direction: column;          /* links on top, tools at bottom */
@@ -80,8 +90,8 @@
   bar.innerHTML = `
     <button data-action="toc" aria-label="Open contents" aria-expanded="false"
             aria-controls="reader-toc">☰</button>
-    <button data-action="prev" aria-label="Previous page">‹</button>
-    <button data-action="next" aria-label="Next page">›</button>`;
+    <button data-action="prev" aria-label="Previous page">⟵</button>
+    <button data-action="next" aria-label="Next page">⟶</button>`;
   const tocBtn = bar.querySelector('[data-action=toc]');
 
   const toc = document.createElement('div');
@@ -93,12 +103,14 @@
       <button data-action="smaller" aria-label="Smaller text">−</button>
       <button data-action="bigger" aria-label="Larger text">+</button>
       <button data-action="font" aria-label="Change font">A</button>
+      <button data-action="theme" aria-label="Toggle dark mode" aria-pressed="false">☾</button>
       <label style="margin-left:auto" for="reader-page">Page</label>
       <input id="reader-page" type="number" min="1">
       <span>/ ${pages.length}</span>
     </div>`;
   const pageInput = toc.querySelector('input');
   const links = toc.querySelector('#reader-links');
+  const themeBtn = toc.querySelector('[data-action=theme]');
 
   blocks.forEach((el, i) => {
     if (!/^H[1-3]$/.test(el.tagName)) return;
@@ -151,8 +163,14 @@
   };
 
   // ---- Appearance ------------------------------------------------------
+  const isDark = () => (prefs.theme ||
+    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+
   const applyPrefs = () => {
     const anchor = blocks[topBlock()];          // keep reading position when resizing
+    const root = document.documentElement;
+    if (prefs.theme) root.dataset.theme = prefs.theme; else delete root.dataset.theme;
+    themeBtn.setAttribute('aria-pressed', String(isDark()));
     document.documentElement.style.setProperty('--size', prefs.size + 'px');
     document.documentElement.style.setProperty('--font', FONTS[prefs.font]);
     savePrefs();
@@ -175,6 +193,7 @@
     smaller: () => { prefs.size = Math.max(MIN_PX, prefs.size - 2); applyPrefs(); },
     bigger:  () => { prefs.size = Math.min(MAX_PX, prefs.size + 2); applyPrefs(); },
     font:    () => { prefs.font = 1 - prefs.font; applyPrefs(); },
+    theme:   () => { prefs.theme = isDark() ? 'light' : 'dark'; applyPrefs(); },
   };
 
   // ---- Events ------------------------------------------------------------
