@@ -1,10 +1,9 @@
-/* Webooker: pagination, contents panel, font controls, shareable position.
-   Optional: add to <head> for best mobile rendering:
-   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"> */
+/* Book reader: pagination, contents panel, font controls, shareable position.
+   Load with: <script src="book-reader.js" defer></script> */
 (() => {
   // ---- Settings -------------------------------------------------------
   const BLOCKS    = 'p,h1,h2,h3,h4,h5,h6,pre,blockquote,li,table,hr,div,img';
-  const PAGE_SIZE = 4000;                       // approx. characters per page
+  const PAGE_SIZE = 2000;                       // approx. characters per page
   const FONTS     = ['Georgia, "Times New Roman", serif', 'system-ui, sans-serif'];
   const MIN_PX = 12, MAX_PX = 40;
 
@@ -50,15 +49,28 @@
     .rd a, .rd a * { color: var(--link) !important; }
     .rd:not(pre), .rd:not(pre) * { font-family: var(--font) !important; }
 
-    #reader-bar { position: fixed; inset: auto 0 0 0; z-index: 9999; display: flex; flex-wrap: wrap;
-                  gap: 6px; justify-content: center; align-items: center; background: #222; color: #fff;
+    #reader-bar { position: fixed; inset: auto 0 0 0; z-index: 9999; display: flex;
+                  gap: 8px; align-items: stretch; background: #222; color: #fff;
                   padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); font: 16px sans-serif; }
-    #reader-bar button { font-size: 17px; padding: 6px 11px; border: 0; border-radius: 6px;
-                         background: #555; color: #fff; }
-    #reader-bar input { width: 56px; font-size: 16px; padding: 6px; text-align: center; }
+    #reader-bar button, #reader-toc button {
+                  font-size: 17px; padding: 8px 11px; border: 0; border-radius: 6px;
+                  background: #555; color: #fff; }
+    #reader-bar button { flex: 1 1 0; padding: 10px 0; }      /* wider buttons */
+    #reader-bar button[data-action=next] { flex: 2 1 0; }     /* widest: next page */
+
     #reader-toc { position: fixed; top: 0; bottom: 52px; left: 0; width: min(90vw, 380px);
-                  overflow: auto; z-index: 9998; background: var(--bg); border-right: 1px solid var(--line);
+                  display: flex; flex-direction: column;          /* links on top, tools at bottom */
+                  z-index: 9998; background: var(--bg); border-right: 1px solid var(--line);
                   font: 15px sans-serif; }
+    #reader-toc[hidden] { display: none; }
+    #reader-links { flex: 1 1 auto; min-height: 0; overflow: auto; }   /* only this part scrolls */
+    #reader-tools { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+                    padding: 10px 12px; background: var(--bg);
+                    border-top: 1px solid var(--line); color: var(--fg); }
+    #reader-bar button:focus-visible, #reader-toc button:focus-visible,
+    #reader-toc a:focus-visible, #reader-tools input:focus-visible {
+                    outline: 3px solid #8ab4f8; outline-offset: 2px; }
+    #reader-tools input { width: 56px; font-size: 16px; padding: 6px; text-align: center; }
     #reader-toc a { display: block; padding: 9px 12px; border-bottom: 1px solid var(--line);
                     color: var(--fg); text-decoration: none; }
   </style>`);
@@ -66,26 +78,35 @@
   const bar = document.createElement('div');
   bar.id = 'reader-bar';
   bar.innerHTML = `
-    <button data-action="toc">☰</button>
-    <button data-action="prev">‹</button>
-    <input type="number" min="1">
-    <span>/ ${pages.length}</span>
-    <button data-action="next">›</button>
-    <button data-action="smaller">A−</button>
-    <button data-action="bigger">A+</button>
-    <button data-action="font">Aa</button>`;
-  const pageInput = bar.querySelector('input');
+    <button data-action="toc" aria-label="Open contents" aria-expanded="false"
+            aria-controls="reader-toc">☰</button>
+    <button data-action="prev" aria-label="Previous page">‹</button>
+    <button data-action="next" aria-label="Next page">›</button>`;
+  const tocBtn = bar.querySelector('[data-action=toc]');
 
   const toc = document.createElement('div');
   toc.id = 'reader-toc';
   toc.hidden = true;
+  toc.innerHTML = `
+    <div id="reader-links"></div>
+    <div id="reader-tools">
+      <button data-action="smaller" aria-label="Smaller text">−</button>
+      <button data-action="bigger" aria-label="Larger text">+</button>
+      <button data-action="font" aria-label="Change font">A</button>
+      <label style="margin-left:auto" for="reader-page">Page</label>
+      <input id="reader-page" type="number" min="1">
+      <span>/ ${pages.length}</span>
+    </div>`;
+  const pageInput = toc.querySelector('input');
+  const links = toc.querySelector('#reader-links');
+
   blocks.forEach((el, i) => {
     if (!/^H[1-3]$/.test(el.tagName)) return;
     const link = document.createElement('a');
     link.href = '#L' + i;                       // handled by route() below
     link.textContent = el.textContent.trim().replace(/\s+/g, ' ').slice(0, 80);
     link.style.paddingLeft = 12 + (el.tagName[1] - 1) * 14 + 'px';
-    toc.append(link);
+    links.append(link);
   });
   document.body.append(toc, bar);
 
@@ -138,8 +159,17 @@
     anchor?.scrollIntoView();
   };
 
+  // The ☰ button stays in the bar (the panel sits above it) and becomes a ✕ close button.
+  const setToc = open => {
+    toc.hidden = !open;
+    if (open) toc.style.bottom = bar.offsetHeight + 'px';
+    tocBtn.textContent = open ? '✕' : '☰';
+    tocBtn.setAttribute('aria-expanded', String(open));
+    tocBtn.setAttribute('aria-label', open ? 'Close contents' : 'Open contents');
+  };
+
   const actions = {
-    toc:     () => toc.hidden = !toc.hidden,
+    toc:     () => setToc(toc.hidden),
     prev:    () => goToPage(current - 1),
     next:    () => goToPage(current + 1),
     smaller: () => { prefs.size = Math.max(MIN_PX, prefs.size - 2); applyPrefs(); },
@@ -148,11 +178,28 @@
   };
 
   // ---- Events ------------------------------------------------------------
-  bar.addEventListener('click', e => actions[e.target.dataset.action]?.());
-  toc.addEventListener('click', () => toc.hidden = true);
-  pageInput.addEventListener('change', () => goToPage((+pageInput.value || 1) - 1));
+  const onButton = e => actions[e.target.closest('[data-action]')?.dataset.action]?.();
+  bar.addEventListener('click', onButton);
+  toc.addEventListener('click', e => {
+    onButton(e);
+    if (e.target.closest('a')) setToc(false);       // choosing a chapter closes the panel
+  });
+  pageInput.addEventListener('change', () => {
+    goToPage((+pageInput.value || 1) - 1);
+    setToc(false);
+  });
+
+  // Tapping or clicking anywhere outside the panel closes it
+  // (the ☰/✕ button handles its own toggling).
+  document.addEventListener('click', e => {
+    if (!toc.hidden && !toc.contains(e.target) && !e.target.closest('[data-action=toc]')) {
+      setToc(false);
+    }
+  });
+
   addEventListener('hashchange', route);        // contents links, in-book links, shared links
   addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !toc.hidden) { setToc(false); tocBtn.focus(); return; }
     if (e.target.tagName === 'INPUT') return;
     if (e.key === 'ArrowRight') goToPage(current + 1);
     if (e.key === 'ArrowLeft')  goToPage(current - 1);
