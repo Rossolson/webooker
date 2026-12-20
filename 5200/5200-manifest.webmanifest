@@ -5,25 +5,25 @@
   "scope": "https://rossolson.github.io/webooker/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#cc6655",
+  "theme_color": "#aaaaaa",
   "icons": [
     {
-      "src": "https://rossolson.github.io/webooker/5200-icon-182.png",
+      "src": "https://rossolson.github.io/webooker/5200/5200-icon-182.png",
       "sizes": "182x182",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "https://rossolson.github.io/webooker/5200-icon-190.png",
+      "src": "https://rossolson.github.io/webooker/5200/5200-icon-190.png",
       "sizes": "190x190",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "https://rossolson.github.io/webooker/5200-icon-512.png",
+      "src": "https://rossolson.github.io/webooker/5200/5200-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
