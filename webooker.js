@@ -43,7 +43,7 @@
     body { max-width: 78ch; margin: auto; padding: 0 1rem; line-height: 1.6; }
     @media (min-width: 5in) { body { padding-inline: clamp(24px, 6vw, 64px); } }
 
-    #reader-nav { display: flex; gap: .5em; margin: 2em 0; }
+    #reader-nav { display: flex; gap: .5em; margin: 2em 0 5rem; }   /* clear of the Safari toolbar */
     #reader-nav button { flex: 1; font-size: 1.8em; }
     #reader-nav [data-action=next] { flex: 2; }
 
