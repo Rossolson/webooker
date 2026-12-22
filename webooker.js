@@ -1,30 +1,19 @@
-/* Webooker (plain): splits a long page into pages, with a contents popover,
-   text controls and a shareable reading position. Uses browser defaults for styling.
+/* Webooker: turns a long page into screen-sized pages, with a contents popover,
+   text controls and a shareable reading position.
+   Pages are CSS columns: the browser breaks the text into lines and pages, so a
+   larger font simply produces more pages.
    Load with: <script src="webooker.js" defer></script> */
 (() => {
   // ---- Settings -------------------------------------------------------
   const BLOCK_TAGS = 'p,h1,h2,h3,h4,h5,h6,pre,blockquote,li,table,hr,div,img';
-  const CHARACTERS_PER_PAGE = 2000;
   const FONT_FAMILIES = ['Georgia, "Times New Roman", serif', 'system-ui, sans-serif'];
   const MIN_FONT_PX = 12, MAX_FONT_PX = 40;
 
-  // ---- Split the book into pages --------------------------------------
-  // A "block" is an innermost text element; a page is a run of blocks.
+  // A "block" is an innermost text element; blocks are used for the contents and
+  // for remembering where the reader is.
   const blocks = [...document.body.querySelectorAll(BLOCK_TAGS)].filter(block =>
     !block.querySelector(BLOCK_TAGS) &&
     (block.textContent.trim() || /^(IMG|HR)$/.test(block.tagName)));
-
-  const pages = [[]];                           // each page lists its block indexes
-  let charactersOnPage = 0;
-  blocks.forEach((block, blockIndex) => {
-    const startsChapter = /^H[12]$/.test(block.tagName);
-    const pageIsFull = charactersOnPage > CHARACTERS_PER_PAGE ||
-      (startsChapter && charactersOnPage > CHARACTERS_PER_PAGE / 3);
-    if (pageIsFull && pages.at(-1).length) { pages.push([]); charactersOnPage = 0; }
-    pages.at(-1).push(blockIndex);
-    block.dataset.page = pages.length - 1;
-    charactersOnPage += block.textContent.length;
-  });
 
   // ---- Preferences (remembered between visits) ------------------------
   const prefs = { size: 18, font: 0, colorScheme: null };   // null follows the device
@@ -33,18 +22,32 @@
     try { localStorage.setItem('reader-prefs', JSON.stringify(prefs)); } catch {}
   };
 
-  // ---- Page styles: only what the browser cannot do by default ---------
+  // ---- Styles: only what the browser cannot do by default ---------------
   if (!document.querySelector('meta[name=viewport]')) {
     document.head.insertAdjacentHTML('beforeend',
       '<meta name="viewport" content="width=device-width, initial-scale=1">');
   }
   document.head.insertAdjacentHTML('beforeend', `<style>
-    [hidden] { display: none !important; }
-    body { max-width: 78ch; margin: auto; padding: 0 1rem; line-height: 1.6; }
-    @media (min-width: 5in) { body { padding-inline: clamp(24px, 6vw, 64px); } }
+    body { margin: 0; overflow: hidden; }
+    #reader { box-sizing: border-box; height: 100vh; height: 100svh;
+              display: flex; flex-direction: column; padding-inline: 1rem; }
+    @media (min-width: 5in) { #reader { padding-inline: clamp(24px, 6vw, 64px); } }
 
-    #reader-nav { display: flex; gap: .5em; margin: 2em 0 5rem; }   /* clear of the Safari toolbar */
-    #reader-nav button { flex: 1; font-size: 1.8em; }
+    /* Each group is its own flex box, so its buttons never split across lines. */
+    #reader-tools { display: flex; flex-wrap: wrap; gap: .5rem; padding-block: .5rem; }
+    #reader-tools > * { display: flex; align-items: center; gap: .5rem; }
+    #reader-tools button, #reader-nav button { min-width: 3rem; min-height: 3rem; font-size: 1.5rem; }
+    #reader-tools input { box-sizing: border-box; width: 5rem; min-height: 3rem; font-size: 1.5rem; }
+
+    /* One page is one column; the page area fills the space between tools and nav. */
+    #reader-pages { flex: 1; min-height: 0; width: 100%; max-width: 78ch; margin-inline: auto;
+                    overflow: hidden; column-gap: 0; column-fill: auto; line-height: 1.6; }
+    #reader-pages > :first-child { margin-top: 0; }
+    #reader-pages :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+    #reader-pages img { max-width: 100%; }
+
+    #reader-nav { display: flex; gap: .5rem; padding: .5rem 0 5rem; }  /* clear of Safari's toolbar */
+    #reader-nav button { flex: 1; font-size: 1.8rem; }
     #reader-nav [data-action=next] { flex: 2; }
 
     /* The popover opens just above its toggle button, so the button stays visible. */
@@ -53,18 +56,28 @@
     #reader-contents a { display: block; padding: .5em; }
   </style>`);
 
-  // ---- Controls ---------------------------------------------------------
-  const tools = document.createElement('div');          // top of the book, in the page flow
+  // ---- Build the reader: tools, pages, nav ------------------------------
+  const bookPages = document.createElement('div');
+  bookPages.id = 'reader-pages';
+  bookPages.append(...document.body.childNodes);        // the whole book moves into the columns
+
+  const tools = document.createElement('div');
+  tools.id = 'reader-tools';
   tools.innerHTML = `
-    <button data-action="smaller" aria-label="Smaller text">−</button>
-    <button data-action="bigger" aria-label="Larger text">+</button>
-    <button data-action="font" aria-label="Change font">A</button>
-    <button data-action="theme" aria-label="Toggle dark mode" aria-pressed="false">☾</button>
-    <label>Page <input type="number" min="1" style="width: 4em"> / ${pages.length}</label>`;
+    <div>
+      <button data-action="smaller" aria-label="Smaller text">−</button>
+      <button data-action="bigger" aria-label="Larger text">+</button>
+    </div>
+    <div>
+      <button data-action="font" aria-label="Change font">A</button>
+      <button data-action="theme" aria-label="Toggle dark mode" aria-pressed="false">☾</button>
+    </div>
+    <label>Page <input type="number" min="1"> <span></span></label>`;
   const pageNumberInput = tools.querySelector('input');
+  const pageCountLabel = tools.querySelector('span');
   const themeButton = tools.querySelector('[data-action=theme]');
 
-  const nav = document.createElement('div');            // bottom of the book, in the page flow
+  const nav = document.createElement('div');
   nav.id = 'reader-nav';
   nav.innerHTML = `
     <button data-action="prev" aria-label="Previous page">←</button>
@@ -77,56 +90,92 @@
   const contentsPanel = document.createElement('div');
   contentsPanel.id = 'reader-contents';
   contentsPanel.popover = 'auto';
-
   blocks.forEach((block, blockIndex) => {
     if (!/^H[1-3]$/.test(block.tagName)) return;
     const link = document.createElement('a');
-    link.href = '#L' + blockIndex;              // handled by showBlockFromHash below
+    link.href = '#L' + blockIndex;
+    link.dataset.block = blockIndex;
     link.textContent = block.textContent.trim().replace(/\s+/g, ' ').slice(0, 80);
     link.style.marginLeft = (block.tagName[1] - 1) + 'em';
     contentsPanel.append(link);
   });
-  document.body.prepend(tools);
-  document.body.append(nav, contentsPanel);
 
-  // ---- Navigation ------------------------------------------------------
+  const reader = document.createElement('div');
+  reader.id = 'reader';
+  reader.append(tools, bookPages, nav);
+  document.body.append(reader, contentsPanel);
+
+  // ---- Pages -----------------------------------------------------------
+  let pageWidth = 1;
+  let pageCount = 1;
   let currentPage = 0;
+  let anchorBlockIndex = 0;     // first block on the page the reader chose; survives re-flows
 
-  const showPage = pageIndex => {
-    currentPage = pageIndex;
-    pageNumberInput.value = pageIndex + 1;
-    blocks.forEach(block => block.hidden = block.dataset.page != pageIndex);
+  // Make each column exactly as wide as the page area, then count the columns.
+  const layoutPages = () => {
+    bookPages.style.width = '';
+    const width = Math.floor(bookPages.getBoundingClientRect().width);
+    if (!width) return;
+    bookPages.style.width = width + 'px';
+    bookPages.style.columnWidth = width + 'px';
+    pageWidth = width;
+    pageCount = Math.max(1, Math.round(bookPages.scrollWidth / width));
+    pageNumberInput.max = pageCount;
+    pageCountLabel.textContent = '/ ' + pageCount;
   };
 
-  const firstVisibleBlockIndex = () =>
-    pages[currentPage].find(blockIndex => blocks[blockIndex].getBoundingClientRect().bottom > 8);
+  const pageStartX = () => bookPages.getBoundingClientRect().left - bookPages.scrollLeft;
 
-  const goToBlock = blockIndex => {
-    blockIndex = Math.max(0, Math.min(blocks.length - 1, blockIndex));
-    showPage(+blocks[blockIndex].dataset.page);
-    blocks[blockIndex].scrollIntoView();
-    history.replaceState(null, '', '#L' + blockIndex);   // the shareable position
+  // Binary search: the first block that still has text on or after this page.
+  const firstBlockOnPage = pageIndex => {
+    const originX = pageStartX();
+    let low = 0, high = blocks.length - 1;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const rects = blocks[middle].getClientRects();
+      const endX = rects.length ? rects[rects.length - 1].right - originX : -Infinity;
+      if (endX > pageIndex * pageWidth + 1) high = middle; else low = middle + 1;
+    }
+    return low;
+  };
+
+  const pageOfElement = element => {
+    const firstRect = element.getClientRects()[0];
+    if (!firstRect) return currentPage;
+    const pageIndex = Math.floor((firstRect.left - pageStartX() + 1) / pageWidth);
+    return Math.min(pageCount - 1, Math.max(0, pageIndex));
+  };
+
+  const showPage = (pageIndex, rememberPosition = true) => {
+    currentPage = pageIndex;
+    bookPages.scrollLeft = pageIndex * pageWidth;
+    pageNumberInput.value = pageIndex + 1;
+    if (rememberPosition) anchorBlockIndex = firstBlockOnPage(pageIndex);
+    history.replaceState(null, '', '#L' + anchorBlockIndex);   // the shareable position
   };
 
   const goToPage = pageIndex => {
-    if (pageIndex < 0 || pageIndex >= pages.length) return;
-    goToBlock(pages[pageIndex][0]);
-    scrollTo(0, 0);
+    if (pageIndex >= 0 && pageIndex < pageCount) showPage(pageIndex);
+  };
+
+  // After the layout changes, stay on the page that holds the reader's place.
+  const relayout = () => {
+    layoutPages();
+    showPage(pageOfElement(blocks[anchorBlockIndex] || bookPages), false);
   };
 
   // A hash is either #L120 (block number) or the id/name of an element in the book.
-  const blockIndexForHash = hash => {
+  const hashTarget = hash => {
     const id = decodeURIComponent(hash.slice(1));
     const blockNumber = /^L(\d+)$/.exec(id);
-    if (blockNumber) return +blockNumber[1];
-    const target = document.getElementById(id) || document.getElementsByName(id)[0];
-    return target ? blocks.findIndex(block => block.contains(target) || target.contains(block) ||
-      target.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING) : -1;
+    return blockNumber
+      ? blocks[blockNumber[1]]
+      : document.getElementById(id) || document.getElementsByName(id)[0];
   };
 
-  const showBlockFromHash = () => {
-    const blockIndex = blockIndexForHash(location.hash);
-    if (blockIndex >= 0 && blockIndex < blocks.length) goToBlock(blockIndex);
+  const showHashTarget = () => {
+    const target = hashTarget(location.hash);
+    if (target) goToPage(pageOfElement(target));
   };
 
   // ---- Appearance ------------------------------------------------------
@@ -135,13 +184,12 @@
     : matchMedia('(prefers-color-scheme: dark)').matches;
 
   const applyPrefs = () => {
-    const blockToKeepInView = blocks[firstVisibleBlockIndex()];
-    document.body.style.fontSize = prefs.size + 'px';
-    document.body.style.fontFamily = FONT_FAMILIES[prefs.font];
+    bookPages.style.fontSize = prefs.size + 'px';
+    bookPages.style.fontFamily = FONT_FAMILIES[prefs.font];
     document.documentElement.style.colorScheme = prefs.colorScheme || 'light dark';
     themeButton.setAttribute('aria-pressed', String(showingDarkTheme()));
     savePrefs();
-    blockToKeepInView?.scrollIntoView();
+    relayout();
   };
 
   const buttonActions = {
@@ -159,10 +207,17 @@
 
   tools.addEventListener('click', runButtonAction);
   nav.addEventListener('click', runButtonAction);
-  pageNumberInput.addEventListener('change', () => goToPage((+pageNumberInput.value || 1) - 1));
+  pageNumberInput.addEventListener('change', () => {
+    const wantedPage = (+pageNumberInput.value || 1) - 1;
+    goToPage(Math.min(Math.max(wantedPage, 0), pageCount - 1));
+  });
 
   contentsPanel.addEventListener('click', event => {
-    if (event.target.closest('a')) contentsPanel.hidePopover();   // chapter chosen
+    const link = event.target.closest('a');
+    if (!link) return;
+    event.preventDefault();
+    goToPage(pageOfElement(blocks[link.dataset.block]));
+    contentsPanel.hidePopover();
   });
   contentsPanel.addEventListener('toggle', event => {
     const isOpen = event.newState === 'open';
@@ -170,24 +225,19 @@
     contentsToggle.setAttribute('aria-label', isOpen ? 'Close contents' : 'Open contents');
   });
 
-  addEventListener('hashchange', showBlockFromHash);   // contents links, in-book links, shared links
+  addEventListener('hashchange', showHashTarget);   // in-book links and shared links
   addEventListener('keydown', event => {
     if (event.target.tagName === 'INPUT') return;
     if (event.key === 'ArrowRight') goToPage(currentPage + 1);
     if (event.key === 'ArrowLeft')  goToPage(currentPage - 1);
   });
 
-  let scrollSaveTimer;
-  addEventListener('scroll', () => {            // keep the URL in step with what's on screen
-    clearTimeout(scrollSaveTimer);
-    scrollSaveTimer = setTimeout(() => {
-      const blockIndex = firstVisibleBlockIndex();
-      if (blockIndex != null) history.replaceState(null, '', '#L' + blockIndex);
-    }, 200);
-  });
+  // Re-flow when the screen changes size, and once images and fonts have loaded.
+  new ResizeObserver(relayout).observe(reader);
+  addEventListener('load', relayout);
+  document.fonts?.ready.then(relayout);
 
   // ---- Start -----------------------------------------------------------
-  showPage(0);
   applyPrefs();
-  showBlockFromHash();
+  showHashTarget();
 })();
