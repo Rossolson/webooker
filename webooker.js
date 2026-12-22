@@ -1,261 +1,193 @@
-/* Book reader: pagination, contents panel, font controls, shareable position.
+/* Webooker (plain): splits a long page into pages, with a contents popover,
+   text controls and a shareable reading position. Uses browser defaults for styling.
    Load with: <script src="webooker.js" defer></script> */
 (() => {
   // ---- Settings -------------------------------------------------------
-  const BLOCKS    = 'p,h1,h2,h3,h4,h5,h6,pre,blockquote,li,table,hr,div,img';
-  const PAGE_SIZE = 2000;                       // approx. characters per page
-  const FONTS     = ['Georgia, "Times New Roman", serif', 'system-ui, sans-serif'];
-  const MIN_PX = 12, MAX_PX = 40;
+  const BLOCK_TAGS = 'p,h1,h2,h3,h4,h5,h6,pre,blockquote,li,table,hr,div,img';
+  const CHARACTERS_PER_PAGE = 2000;
+  const FONT_FAMILIES = ['Georgia, "Times New Roman", serif', 'system-ui, sans-serif'];
+  const MIN_FONT_PX = 12, MAX_FONT_PX = 40;
 
   // ---- Split the book into pages --------------------------------------
-  // "Blocks" are the innermost text elements; a page is a run of blocks.
-  const blocks = [...document.body.querySelectorAll(BLOCKS)].filter(el =>
-    !el.querySelector(BLOCKS) && (el.textContent.trim() || /^(IMG|HR)$/.test(el.tagName)));
+  // A "block" is an innermost text element; a page is a run of blocks.
+  const blocks = [...document.body.querySelectorAll(BLOCK_TAGS)].filter(block =>
+    !block.querySelector(BLOCK_TAGS) &&
+    (block.textContent.trim() || /^(IMG|HR)$/.test(block.tagName)));
 
-  const pages = [[]];
-  let size = 0;
-  blocks.forEach((el, i) => {
-    const startsChapter = /^H[12]$/.test(el.tagName);
-    const full = size > PAGE_SIZE || (startsChapter && size > PAGE_SIZE / 3);
-    if (full && pages.at(-1).length) { pages.push([]); size = 0; }
-    pages.at(-1).push(i);
-    el.dataset.page = pages.length - 1;
-    el.classList.add('rd');
-    size += el.textContent.length;
+  const pages = [[]];                           // each page lists its block indexes
+  let charactersOnPage = 0;
+  blocks.forEach((block, blockIndex) => {
+    const startsChapter = /^H[12]$/.test(block.tagName);
+    const pageIsFull = charactersOnPage > CHARACTERS_PER_PAGE ||
+      (startsChapter && charactersOnPage > CHARACTERS_PER_PAGE / 3);
+    if (pageIsFull && pages.at(-1).length) { pages.push([]); charactersOnPage = 0; }
+    pages.at(-1).push(blockIndex);
+    block.dataset.page = pages.length - 1;
+    charactersOnPage += block.textContent.length;
   });
 
   // ---- Preferences (remembered between visits) ------------------------
-  const prefs = { size: 18, font: 0, theme: null };   // theme: null = follow the system
+  const prefs = { size: 18, font: 0, colorScheme: null };   // null follows the device
   try { Object.assign(prefs, JSON.parse(localStorage.getItem('reader-prefs'))); } catch {}
   const savePrefs = () => {
     try { localStorage.setItem('reader-prefs', JSON.stringify(prefs)); } catch {}
   };
 
-  // ---- Styles and controls --------------------------------------------
+  // ---- Page styles: only what the browser cannot do by default ---------
   if (!document.querySelector('meta[name=viewport]')) {
     document.head.insertAdjacentHTML('beforeend',
-      '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">');
+      '<meta name="viewport" content="width=device-width, initial-scale=1">');
   }
   document.head.insertAdjacentHTML('beforeend', `<style>
-    :root { --bg:#fff; --fg:#1a1a1a; --link:#0645ad; --line:#ddd; color-scheme: light dark; }
-    :root[data-theme=light] { color-scheme: light; }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme=light]) { --bg:#121212; --fg:#ddd; --link:#8ab4f8; --line:#333; }
-    }
-    :root[data-theme=dark] { --bg:#121212; --fg:#ddd; --link:#8ab4f8; --line:#333; color-scheme: dark; }
-    html { background: var(--bg); }
-    body { background: var(--bg) !important; font-size: var(--size) !important; line-height: 1.6;
-           font-family: var(--font) !important;
-           max-width: 78ch !important;                  /* three alphabets (3 x 26) per line */
-           margin: 0 auto !important; padding: 12px 14px 70px !important; }
-    @media (min-width: 5in) {                           /* healthy side margins on wider screens */
-      body { padding-left: clamp(24px, 6vw, 64px) !important;
-             padding-right: clamp(24px, 6vw, 64px) !important; }
-    }
-    .rd[hidden] { display: none !important; }
-    .rd, .rd * { color: var(--fg) !important; }
-    .rd a, .rd a * { color: var(--link) !important; }
-    .rd:not(pre), .rd:not(pre) * { font-family: var(--font) !important; }
+    [hidden] { display: none !important; }
+    body { max-width: 78ch; margin: auto; padding: 0 1rem; line-height: 1.6; }
+    @media (min-width: 5in) { body { padding-inline: clamp(24px, 6vw, 64px); } }
 
-    #reader-bar { position: fixed; inset: auto 0 0 0; z-index: 9999; display: flex;
-                  gap: 8px; align-items: stretch; background: #222; color: #fff;
-                  padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); font: 16px sans-serif; }
-    #reader-bar button, #reader-toc button {
-                  font-size: 17px; padding: 8px 11px; border: 0; border-radius: 6px;
-                  background: #555; color: #fff; }
-    #reader-bar button { flex: 1 1 0; padding: 10px 0; }      /* wider buttons */
-    #reader-bar button[data-action=next] { flex: 2 1 0; }     /* widest: next page */
-    #reader-bar button[data-action=prev], #reader-bar button[data-action=next] {
-                  display: flex; align-items: center; justify-content: center;
-                  font-size: 30px; padding: 4px 0; }
-    #reader-bar .arrow { display: block; line-height: 1; }
+    #reader-nav { display: flex; gap: .5em; margin: 2em 0; }
+    #reader-nav button { flex: 1; font-size: 1.8em; }
+    #reader-nav [data-action=next] { flex: 2; }
 
-    #reader-toc { position: fixed; top: 0; bottom: 52px; left: 0; width: min(90vw, 380px);
-                  display: flex; flex-direction: column;          /* links on top, tools at bottom */
-                  z-index: 9998; background: var(--bg); border-right: 1px solid var(--line);
-                  font: 15px sans-serif; }
-    #reader-toc[hidden] { display: none; }
-    #reader-links { flex: 1 1 auto; min-height: 0; overflow: auto; }   /* only this part scrolls */
-    #reader-tools { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
-                    padding: 10px 12px; background: var(--bg);
-                    border-top: 1px solid var(--line); color: var(--fg); }
-    #reader-bar button:focus-visible, #reader-toc button:focus-visible,
-    #reader-toc a:focus-visible, #reader-tools input:focus-visible {
-                    outline: 3px solid #8ab4f8; outline-offset: 2px; }
-    #reader-tools input { width: 56px; font-size: 16px; padding: 6px; text-align: center; }
-    #reader-toc a { display: block; padding: 9px 12px; border-bottom: 1px solid var(--line);
-                    color: var(--fg); text-decoration: none; }
+    /* The popover opens just above its toggle button, so the button stays visible. */
+    #reader-contents { position-area: top; position-try-fallbacks: flip-block;
+                       inset: auto; margin: 0; width: min(90vw, 24rem); max-height: 60vh; }
+    #reader-contents a { display: block; padding: .5em; }
   </style>`);
 
-  const bar = document.createElement('div');
-  bar.id = 'reader-bar';
-  bar.innerHTML = `
-    <button data-action="toc" aria-label="Open contents" aria-expanded="false"
-            aria-controls="reader-toc">☰</button>
-    <button data-action="prev" aria-label="Previous page"><span class="arrow">←</span></button>
-    <button data-action="next" aria-label="Next page"><span class="arrow">→</span></button>`;
-  const tocBtn = bar.querySelector('[data-action=toc]');
+  // ---- Controls ---------------------------------------------------------
+  const tools = document.createElement('div');          // top of the book, in the page flow
+  tools.innerHTML = `
+    <button data-action="smaller" aria-label="Smaller text">−</button>
+    <button data-action="bigger" aria-label="Larger text">+</button>
+    <button data-action="font" aria-label="Change font">A</button>
+    <button data-action="theme" aria-label="Toggle dark mode" aria-pressed="false">☾</button>
+    <label>Page <input type="number" min="1" style="width: 4em"> / ${pages.length}</label>`;
+  const pageNumberInput = tools.querySelector('input');
+  const themeButton = tools.querySelector('[data-action=theme]');
 
-  const toc = document.createElement('div');
-  toc.id = 'reader-toc';
-  toc.hidden = true;
-  toc.innerHTML = `
-    <div id="reader-links"></div>
-    <div id="reader-tools">
-      <button data-action="smaller" aria-label="Smaller text">−</button>
-      <button data-action="bigger" aria-label="Larger text">+</button>
-      <button data-action="font" aria-label="Change font">A</button>
-      <button data-action="theme" aria-label="Toggle dark mode" aria-pressed="false">☾</button>
-      <label style="margin-left:auto" for="reader-page">Page</label>
-      <input id="reader-page" type="number" min="1">
-      <span>/ ${pages.length}</span>
-    </div>`;
-  const pageInput = toc.querySelector('input');
-  const links = toc.querySelector('#reader-links');
-  const themeBtn = toc.querySelector('[data-action=theme]');
+  const nav = document.createElement('div');            // bottom of the book, in the page flow
+  nav.id = 'reader-nav';
+  nav.innerHTML = `
+    <button data-action="prev" aria-label="Previous page">←</button>
+    <button popovertarget="reader-contents" aria-label="Open contents">☰</button>
+    <button data-action="next" aria-label="Next page">→</button>`;
+  const contentsToggle = nav.querySelector('[popovertarget]');
 
-  blocks.forEach((el, i) => {
-    if (!/^H[1-3]$/.test(el.tagName)) return;
+  // The one floating element. The browser's popover handles outside taps,
+  // Escape, and returning focus to the toggle button.
+  const contentsPanel = document.createElement('div');
+  contentsPanel.id = 'reader-contents';
+  contentsPanel.popover = 'auto';
+
+  blocks.forEach((block, blockIndex) => {
+    if (!/^H[1-3]$/.test(block.tagName)) return;
     const link = document.createElement('a');
-    link.href = '#L' + i;                       // handled by route() below
-    link.textContent = el.textContent.trim().replace(/\s+/g, ' ').slice(0, 80);
-    link.style.paddingLeft = 12 + (el.tagName[1] - 1) * 14 + 'px';
-    links.append(link);
+    link.href = '#L' + blockIndex;              // handled by showBlockFromHash below
+    link.textContent = block.textContent.trim().replace(/\s+/g, ' ').slice(0, 80);
+    link.style.marginLeft = (block.tagName[1] - 1) + 'em';
+    contentsPanel.append(link);
   });
-  document.body.append(toc, bar);
-
-  // Arrow glyphs sit at different heights in different fonts, so measure the
-  // arrow as drawn and nudge it until its ink is exactly centred in the button.
-  const centerArrows = () => {
-    const ctx = document.createElement('canvas').getContext('2d');
-    bar.querySelectorAll('.arrow').forEach(el => {
-      const cs = getComputedStyle(el);
-      ctx.font = `${cs.fontSize} ${cs.fontFamily}`;
-      const m = ctx.measureText(el.textContent);
-      if (m.fontBoundingBoxAscent == null || m.actualBoundingBoxAscent == null) return;
-      const box = el.getBoundingClientRect().height;               // one line, line-height 1
-      const baseline = (box - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2
-                       + m.fontBoundingBoxAscent;
-      const inkMid = baseline - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-      el.style.transform = `translateY(${(box / 2 - inkMid).toFixed(2)}px)`;
-    });
-  };
+  document.body.prepend(tools);
+  document.body.append(nav, contentsPanel);
 
   // ---- Navigation ------------------------------------------------------
-  let current = 0;
+  let currentPage = 0;
 
-  const showPage = n => {
-    current = n;
-    pageInput.value = n + 1;
-    blocks.forEach(el => el.hidden = el.dataset.page != n);
+  const showPage = pageIndex => {
+    currentPage = pageIndex;
+    pageNumberInput.value = pageIndex + 1;
+    blocks.forEach(block => block.hidden = block.dataset.page != pageIndex);
   };
 
-  const topBlock = () =>                        // first block still on screen
-    pages[current].find(i => blocks[i].getBoundingClientRect().bottom > 8);
+  const firstVisibleBlockIndex = () =>
+    pages[currentPage].find(blockIndex => blocks[blockIndex].getBoundingClientRect().bottom > 8);
 
-  const goToBlock = i => {
-    i = Math.max(0, Math.min(blocks.length - 1, i));
-    showPage(+blocks[i].dataset.page);
-    blocks[i].scrollIntoView();
-    history.replaceState(null, '', '#L' + i);   // the shareable position
+  const goToBlock = blockIndex => {
+    blockIndex = Math.max(0, Math.min(blocks.length - 1, blockIndex));
+    showPage(+blocks[blockIndex].dataset.page);
+    blocks[blockIndex].scrollIntoView();
+    history.replaceState(null, '', '#L' + blockIndex);   // the shareable position
   };
 
-  const goToPage = n => {
-    if (n < 0 || n >= pages.length) return;
-    goToBlock(pages[n][0]);
+  const goToPage = pageIndex => {
+    if (pageIndex < 0 || pageIndex >= pages.length) return;
+    goToBlock(pages[pageIndex][0]);
     scrollTo(0, 0);
   };
 
-  // Which block does a hash like #L120 or #chapter-5 point at?
-  const blockForHash = hash => {
+  // A hash is either #L120 (block number) or the id/name of an element in the book.
+  const blockIndexForHash = hash => {
     const id = decodeURIComponent(hash.slice(1));
-    const num = /^L(\d+)$/.exec(id);
-    if (num) return +num[1];
+    const blockNumber = /^L(\d+)$/.exec(id);
+    if (blockNumber) return +blockNumber[1];
     const target = document.getElementById(id) || document.getElementsByName(id)[0];
-    return target ? blocks.findIndex(b => b.contains(target) || target.contains(b) ||
-      target.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) : -1;
+    return target ? blocks.findIndex(block => block.contains(target) || target.contains(block) ||
+      target.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING) : -1;
   };
 
-  const route = () => {
-    const i = blockForHash(location.hash);
-    if (i >= 0 && i < blocks.length) goToBlock(i);
+  const showBlockFromHash = () => {
+    const blockIndex = blockIndexForHash(location.hash);
+    if (blockIndex >= 0 && blockIndex < blocks.length) goToBlock(blockIndex);
   };
 
   // ---- Appearance ------------------------------------------------------
-  const isDark = () => (prefs.theme ||
-    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+  const showingDarkTheme = () => prefs.colorScheme
+    ? prefs.colorScheme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
 
   const applyPrefs = () => {
-    const anchor = blocks[topBlock()];          // keep reading position when resizing
-    const root = document.documentElement;
-    if (prefs.theme) root.dataset.theme = prefs.theme; else delete root.dataset.theme;
-    themeBtn.setAttribute('aria-pressed', String(isDark()));
-    document.documentElement.style.setProperty('--size', prefs.size + 'px');
-    document.documentElement.style.setProperty('--font', FONTS[prefs.font]);
+    const blockToKeepInView = blocks[firstVisibleBlockIndex()];
+    document.body.style.fontSize = prefs.size + 'px';
+    document.body.style.fontFamily = FONT_FAMILIES[prefs.font];
+    document.documentElement.style.colorScheme = prefs.colorScheme || 'light dark';
+    themeButton.setAttribute('aria-pressed', String(showingDarkTheme()));
     savePrefs();
-    anchor?.scrollIntoView();
+    blockToKeepInView?.scrollIntoView();
   };
 
-  // The ☰ button stays in the bar (the panel sits above it) and becomes a ✕ close button.
-  const setToc = open => {
-    toc.hidden = !open;
-    if (open) toc.style.bottom = bar.offsetHeight + 'px';
-    tocBtn.textContent = open ? '✕' : '☰';
-    tocBtn.setAttribute('aria-expanded', String(open));
-    tocBtn.setAttribute('aria-label', open ? 'Close contents' : 'Open contents');
-  };
-
-  const actions = {
-    toc:     () => setToc(toc.hidden),
-    prev:    () => goToPage(current - 1),
-    next:    () => goToPage(current + 1),
-    smaller: () => { prefs.size = Math.max(MIN_PX, prefs.size - 2); applyPrefs(); },
-    bigger:  () => { prefs.size = Math.min(MAX_PX, prefs.size + 2); applyPrefs(); },
+  const buttonActions = {
+    prev:    () => goToPage(currentPage - 1),
+    next:    () => goToPage(currentPage + 1),
+    smaller: () => { prefs.size = Math.max(MIN_FONT_PX, prefs.size - 2); applyPrefs(); },
+    bigger:  () => { prefs.size = Math.min(MAX_FONT_PX, prefs.size + 2); applyPrefs(); },
     font:    () => { prefs.font = 1 - prefs.font; applyPrefs(); },
-    theme:   () => { prefs.theme = isDark() ? 'light' : 'dark'; applyPrefs(); },
+    theme:   () => { prefs.colorScheme = showingDarkTheme() ? 'light' : 'dark'; applyPrefs(); },
   };
 
   // ---- Events ------------------------------------------------------------
-  const onButton = e => actions[e.target.closest('[data-action]')?.dataset.action]?.();
-  bar.addEventListener('click', onButton);
-  toc.addEventListener('click', e => {
-    onButton(e);
-    if (e.target.closest('a')) setToc(false);       // choosing a chapter closes the panel
+  const runButtonAction = event =>
+    buttonActions[event.target.closest('[data-action]')?.dataset.action]?.();
+
+  tools.addEventListener('click', runButtonAction);
+  nav.addEventListener('click', runButtonAction);
+  pageNumberInput.addEventListener('change', () => goToPage((+pageNumberInput.value || 1) - 1));
+
+  contentsPanel.addEventListener('click', event => {
+    if (event.target.closest('a')) contentsPanel.hidePopover();   // chapter chosen
   });
-  pageInput.addEventListener('change', () => {
-    goToPage((+pageInput.value || 1) - 1);
-    setToc(false);
+  contentsPanel.addEventListener('toggle', event => {
+    const isOpen = event.newState === 'open';
+    contentsToggle.textContent = isOpen ? '✕' : '☰';
+    contentsToggle.setAttribute('aria-label', isOpen ? 'Close contents' : 'Open contents');
   });
 
-  // Tapping or clicking anywhere outside the panel closes it
-  // (the ☰/✕ button handles its own toggling).
-  document.addEventListener('click', e => {
-    if (!toc.hidden && !toc.contains(e.target) && !e.target.closest('[data-action=toc]')) {
-      setToc(false);
-    }
+  addEventListener('hashchange', showBlockFromHash);   // contents links, in-book links, shared links
+  addEventListener('keydown', event => {
+    if (event.target.tagName === 'INPUT') return;
+    if (event.key === 'ArrowRight') goToPage(currentPage + 1);
+    if (event.key === 'ArrowLeft')  goToPage(currentPage - 1);
   });
 
-  addEventListener('hashchange', route);        // contents links, in-book links, shared links
-  addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !toc.hidden) { setToc(false); tocBtn.focus(); return; }
-    if (e.target.tagName === 'INPUT') return;
-    if (e.key === 'ArrowRight') goToPage(current + 1);
-    if (e.key === 'ArrowLeft')  goToPage(current - 1);
-  });
-
-  let timer;
+  let scrollSaveTimer;
   addEventListener('scroll', () => {            // keep the URL in step with what's on screen
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const i = topBlock();
-      if (i != null) history.replaceState(null, '', '#L' + i);
+    clearTimeout(scrollSaveTimer);
+    scrollSaveTimer = setTimeout(() => {
+      const blockIndex = firstVisibleBlockIndex();
+      if (blockIndex != null) history.replaceState(null, '', '#L' + blockIndex);
     }, 200);
   });
 
   // ---- Start -----------------------------------------------------------
-  centerArrows();
-  document.fonts?.ready.then(centerArrows);
   showPage(0);
   applyPrefs();
-  route();
+  showBlockFromHash();
 })();
