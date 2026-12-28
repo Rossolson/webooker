@@ -224,7 +224,7 @@ a[href] {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
 <script>
-    
+
 const MIN = 5000, N = 40, D = 1000; // min page height (px); snippet length (chars); save delay (ms)
 let t;
 onscroll = () => { clearTimeout(t); t = setTimeout(() => {
@@ -235,8 +235,14 @@ onscroll = () => { clearTimeout(t); t = setTimeout(() => {
 }, D); };
 onload = () => setTimeout(() => {
   const s = decodeURIComponent(location.hash.slice(1)).replace(/\s+/g, ' ');
-  if (s && find(s, 0, 0, 1)) getSelection().removeAllRanges();
+  if (!(s && find(s, 0, 0, 1))) return;
+  if (!window.CSS?.highlights) return; // no Highlight API: leave the browser's selection as the marker
+  document.head.append(Object.assign(document.createElement('style'), { textContent: '::highlight(r){background:#ff0;color:#000}' }));
+  CSS.highlights.set('r', new Highlight(getSelection().getRangeAt(0)));
+  getSelection().removeAllRanges();
+  onclick = () => CSS.highlights.clear();
 }, 300);
+
 
   </script>
 </head>
