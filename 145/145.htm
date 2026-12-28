@@ -78,7 +78,7 @@
         }</style><title>
       Middlemarch | Project Gutenberg
     </title>
-    <script src="../webooker.js" defer></script>
+
     <link href="images/cover.jpg" rel="icon" type="image/x-cover" id="id-3139702515296055149">
     <style>body {
     text-align: justify
@@ -227,6 +227,27 @@ a[href] {
 <meta property="og:type" content="Text">
 <meta property="og:url" content="https://www.gutenberg.org/cache/epub/145/pg145-images.html">
 <meta property="og:image" content="https://www.gutenberg.org/cache/epub/145/pg145.cover.medium.jpg">
+
+<!--
+    Accessibility enhancements, level 1
+    -----
+    1) Mobile-friendly viewport
+    2) Theme awareness activation
+    3) URL-presistent page anchor for lengthy docs
+-->
+     
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<script>
+const MIN = 5000, N = 40; // min page height (px); snippet length (chars)
+let t;
+'fragmentDirective' in document && (onscroll = () => { clearTimeout(t); t = setTimeout(() => {
+  if (document.documentElement.scrollHeight < MIN) return;
+  const p = document.caretPositionFromPoint?.(innerWidth / 2, 1) || document.caretRangeFromPoint?.(innerWidth / 2, 1);
+  const n = p?.offsetNode || p?.startContainer, s = n?.nodeType == 3 && n.data.slice(p.offset ?? p.startOffset).replace(/^\S*\s+/, '').slice(0, N).replace(/\s+\S*$/, '');
+  s && history.replaceState(0, '', '#:~:text=' + encodeURIComponent(s).replace(/-/g, '%2D'));
+}, 500); });
+  </script>
 </head>
 
 <body><header class="pg-boilerplate pgheader" id="pg-header" lang="en"><h2 id="pg-header-heading" title="">The Project Gutenberg eBook of <span lang="en" id="pg-title-no-subtitle">Middlemarch</span></h2>
