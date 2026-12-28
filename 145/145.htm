@@ -223,14 +223,21 @@ a[href] {
      
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
-<script>const MIN = 5000, N = 40; let t;
+<script>
+    
+const MIN = 5000, N = 40, D = 1000; // min page height (px); snippet length (chars); save delay (ms)
+let t;
 onscroll = () => { clearTimeout(t); t = setTimeout(() => {
   if (document.documentElement.scrollHeight < MIN) return;
   const p = document.caretPositionFromPoint?.(innerWidth / 2, 1) || document.caretRangeFromPoint?.(innerWidth / 2, 1);
-  const n = p?.offsetNode || p?.startContainer, s = n?.nodeType == 3 && n.data.slice(p.offset ?? p.startOffset).replace(/^\S*\s+/, '').slice(0, N).replace(/\s+\S*$/, '');
+  const n = p?.offsetNode || p?.startContainer, s = n?.nodeType == 3 && n.data.slice(p.offset ?? p.startOffset).replace(/\s+/g, ' ').replace(/^\S*\s+/, '').slice(0, N).replace(/\s+\S*$/, '');
   s && history.replaceState(0, '', '#' + encodeURIComponent(s));
-}, 500); };
-onload = () => { const s = decodeURIComponent(location.hash.slice(1)); if (s && find(s)) getSelection().removeAllRanges(); };
+}, D); };
+onload = () => setTimeout(() => {
+  const s = decodeURIComponent(location.hash.slice(1)).replace(/\s+/g, ' ');
+  if (s && find(s, 0, 0, 1)) getSelection().removeAllRanges();
+}, 300);
+
   </script>
 </head>
 
